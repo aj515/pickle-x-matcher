@@ -208,6 +208,7 @@
   }
 
   function unlockAudio() {
+    if (window.PXAudio) { window.PXAudio.unlock(); return; }
     try { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) { /* ignore */ }
   }
 

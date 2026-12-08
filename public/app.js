@@ -124,7 +124,7 @@
   const matchIds = (m) => [...m.a, ...m.b];
   const courtOf = (pid) => S.courts.find((c) => c.match && matchIds(c.match).includes(pid));
   const roster = () => S.players.filter((p) => !p.deleted);
-  const queue = () => S.players.filter((p) => p.status === 'queue').sort((a, b) => a.qpos - b.qpos);
+  const queue = () => S.players.filter((p) => !p.deleted && p.status === 'queue').sort((a, b) => a.qpos - b.qpos);
   const need = () => S.settings.teamSize * 2;
 
   function enqueue(p, front = false) {
@@ -432,9 +432,26 @@
   // ======================================================================
   // Views
   // ======================================================================
+  function syncThemeColorMeta() {
+    const t = S.settings.theme;
+    const metas = $$('meta[name="theme-color"]');
+    if (!metas.length) return;
+    const light = '#F3F5EF', dark = '#0A0F0C';
+    if (t === 'light' || t === 'dark') {
+      const col = t === 'dark' ? dark : light;
+      metas.forEach((m) => { m.removeAttribute('media'); m.setAttribute('content', col); });
+    } else if (metas.length >= 2) {
+      metas[0].setAttribute('media', '(prefers-color-scheme: light)');
+      metas[0].setAttribute('content', light);
+      metas[1].setAttribute('media', '(prefers-color-scheme: dark)');
+      metas[1].setAttribute('content', dark);
+    }
+  }
+
   function render() {
     if (S.settings.theme === 'auto') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.dataset.theme = S.settings.theme;
+    syncThemeColorMeta();
     document.body.classList.toggle('gated', !!gate);
     $('#undo').hidden = !undoSnap || !!gate;
     renderSync();
@@ -895,8 +912,12 @@
   let scannerFacing = 'environment';
   let scannerLastCode = '';
   let scannerLastTime = 0;
+  let scannerSession = 0;
+  let scannerBusy = false;
 
   function stopScanner() {
+    scannerSession++;
+    scannerBusy = false;
     if (scannerInterval) {
       clearInterval(scannerInterval);
       scannerInterval = null;
@@ -939,6 +960,7 @@
     }
 
     let player = targetId ? P(targetId) : null;
+    if (player && player.deleted) player = null;
     if (!player && targetName) {
       const clean = targetName.toLowerCase().trim();
       player = roster().find((p) => p.name.toLowerCase().trim() === clean);
@@ -1013,11 +1035,14 @@
 
   async function startScannerVideo() {
     stopScanner();
+    const session = ++scannerSession;
     const video = $('#scanner-video');
     const badge = $('#scanner-status');
+    const box = $('.scanner-viewfinder-box');
     if (!video) return;
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (box) box.classList.add('camera-failed');
       if (badge) {
         badge.className = 'scanner-badge error';
         badge.textContent = 'Camera not available in this browser';
@@ -1026,6 +1051,7 @@
     }
 
     try {
+      if (box) box.classList.remove('camera-failed');
       if (badge) {
         badge.className = 'scanner-badge';
         badge.textContent = 'Starting camera…';
@@ -1037,9 +1063,17 @@
           height: { ideal: 720 },
         },
       });
+      if (session !== scannerSession || !video.isConnected) {
+        try { stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+        return;
+      }
       scannerStream = stream;
       video.srcObject = stream;
       await video.play();
+      if (session !== scannerSession || !video.isConnected) {
+        stopScanner();
+        return;
+      }
 
       if (badge) {
         badge.className = 'scanner-badge ready';
@@ -1059,36 +1093,44 @@
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
       scannerInterval = setInterval(async () => {
+        if (scannerBusy || session !== scannerSession) return;
         if (!video || video.readyState < video.HAVE_CURRENT_DATA) return;
+        scannerBusy = true;
+        try {
+          if (detector) {
+            try {
+              const codes = await detector.detect(video);
+              if (session !== scannerSession) return;
+              if (codes && codes.length > 0 && codes[0].rawValue) {
+                handleCheckInPayload(codes[0].rawValue);
+                return;
+              }
+            } catch (e) {}
+          }
 
-        if (detector) {
-          try {
-            const codes = await detector.detect(video);
-            if (codes && codes.length > 0 && codes[0].rawValue) {
-              handleCheckInPayload(codes[0].rawValue);
-              return;
-            }
-          } catch (e) {}
-        }
-
-        if (window.jsQR) {
-          try {
-            const w = video.videoWidth || 640;
-            const h = video.videoHeight || 480;
-            canvas.width = Math.min(w, 480);
-            canvas.height = Math.round((canvas.width / w) * h);
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const qr = window.jsQR(imgData.data, imgData.width, imgData.height, {
-              inversionAttempts: 'dontInvert',
-            });
-            if (qr && qr.data) {
-              handleCheckInPayload(qr.data);
-            }
-          } catch (e) {}
+          if (window.jsQR) {
+            try {
+              const w = video.videoWidth || 640;
+              const h = video.videoHeight || 480;
+              canvas.width = Math.min(w, 480);
+              canvas.height = Math.round((canvas.width / w) * h);
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              const qr = window.jsQR(imgData.data, imgData.width, imgData.height, {
+                inversionAttempts: 'dontInvert',
+              });
+              if (qr && qr.data) {
+                handleCheckInPayload(qr.data);
+              }
+            } catch (e) {}
+          }
+        } finally {
+          scannerBusy = false;
         }
       }, 180);
     } catch (err) {
+      if (session !== scannerSession) return;
+      if (box) box.classList.add('camera-failed');
       if (badge) {
         badge.className = 'scanner-badge error';
         badge.textContent = err.name === 'NotAllowedError' ? 'Camera permission denied' : 'Could not access camera';
@@ -1177,7 +1219,7 @@
       if (window.PXAudio) {
         const on = window.PXAudio.toggle();
         renderSoundBtn();
-        toast(on ? 'Sound effects enabled 🔊' : 'Sound effects muted 🔇');
+        toast(on ? 'Sound effects on' : 'Sound effects muted');
       }
     },
     'scan-qr'() {
@@ -1191,6 +1233,7 @@
       playerQRSheet(d.pid);
     },
     'quick-add-scanned'(d) {
+      snap();
       const p = addPlayer(d.name, 3.0, true);
       if (p) {
         commit();
@@ -1689,6 +1732,7 @@
       else if (e.target.id === 'g-code') { e.preventDefault(); $('[data-act="join-club"]')?.click(); }
       else if (e.target.id === 'rc-name') { e.preventDefault(); $('[data-act="rename-club-save"]')?.click(); }
       else if (e.target.id === 'c-name') { e.preventDefault(); $('[data-act="court-rename"]')?.click(); }
+      else if (e.target.id === 'scanner-manual-name') { e.preventDefault(); A['scanner-manual-submit'](); }
       else if (e.target.classList?.contains('li') && e.target.dataset.act) { e.preventDefault(); e.target.click(); }
     }
   });
@@ -1748,8 +1792,14 @@
   // Apply landing page quick-start (?setup=1) or sample club (?demo=1) parameters in local mode.
   function applyLaunchParams() {
     const q = new URLSearchParams(location.search);
-    if (!q.has('demo') && !q.has('setup')) return;
-    if (gate) return; // Cloud login gate handles its own club flow
+    if (q.get('demo') !== '1' && q.get('setup') !== '1') return;
+    if (gate) {
+      localOnly = true;
+      gate = null;
+      storeKey = KEY;
+      try { localStorage.setItem(MODE_KEY, 'local'); } catch (e) { /* ignore */ }
+      S = load();
+    }
     const now = Date.now();
     const MIN = 60000;
     if (q.get('demo') === '1') {

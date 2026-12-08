@@ -56,7 +56,17 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+button, .btn, .seg-btn, .toggle-btn, .mobile-menu-btn {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
 
 body {
   margin: 0;
@@ -176,9 +186,6 @@ button { font-family: inherit; cursor: pointer; }
   transition: transform 180ms var(--ease);
 }
 
-.nav-links a:hover { color: var(--ink); }
-.nav-links a:hover::after { transform: scaleX(1); }
-
 .nav-action {
   display: flex;
   align-items: center;
@@ -238,7 +245,6 @@ button { font-family: inherit; cursor: pointer; }
   transition: transform 140ms var(--ease), background-color 160ms var(--ease), border-color 160ms var(--ease), opacity 160ms var(--ease);
 }
 
-.btn:hover { border-color: var(--ink); }
 .btn:active { transform: scale(0.98); }
 
 .btn-primary {
@@ -246,11 +252,6 @@ button { font-family: inherit; cursor: pointer; }
   color: var(--accent-ink);
   border-color: transparent;
   font-weight: 700;
-}
-
-.btn-primary:hover {
-  background: color-mix(in srgb, var(--accent) 88%, #000000);
-  border-color: transparent;
 }
 
 .btn-lg {
@@ -269,12 +270,6 @@ button { font-family: inherit; cursor: pointer; }
   background: transparent;
   border-color: transparent;
   color: var(--muted);
-}
-
-.btn-ghost:hover {
-  color: var(--ink);
-  border-color: var(--line);
-  background: var(--surface);
 }
 
 /* ---------- Hero Section ---------- */
@@ -518,8 +513,6 @@ button { font-family: inherit; cursor: pointer; }
   white-space: nowrap;
   transition: background-color 150ms var(--ease), color 150ms var(--ease);
 }
-
-.seg-btn:hover { color: var(--ink); }
 
 .seg-btn.active {
   background: var(--surface);
@@ -806,8 +799,6 @@ button { font-family: inherit; cursor: pointer; }
   gap: 4px;
   white-space: nowrap;
 }
-
-.text-link:hover { text-decoration: underline; }
 
 /* ---------- Section 3: Asymmetric Capabilities Bento ---------- */
 .bento {
@@ -1194,7 +1185,23 @@ button { font-family: inherit; cursor: pointer; }
   white-space: nowrap;
 }
 
-.footer-links a:hover { color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .nav-links a:hover { color: var(--ink); }
+  .nav-links a:hover::after { transform: scaleX(1); }
+  .btn:hover { border-color: var(--ink); }
+  .btn-primary:hover {
+    background: color-mix(in srgb, var(--accent) 88%, #000000);
+    border-color: transparent;
+  }
+  .btn-ghost:hover {
+    color: var(--ink);
+    border-color: var(--line);
+    background: var(--surface);
+  }
+  .seg-btn:hover { color: var(--ink); }
+  .text-link:hover { text-decoration: underline; }
+  .footer-links a:hover { color: var(--ink); }
+}
 
 .footer-bottom {
   margin-top: 24px;

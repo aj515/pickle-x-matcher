@@ -31,7 +31,16 @@ self.addEventListener('fetch', (e) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;
       })
-      .catch(async () => (await caches.match(req, { ignoreSearch: true })) ||
-        (req.mode === 'navigate' ? caches.match('index.html') : Response.error()))
+      .catch(async () => {
+        const cached = await caches.match(req, { ignoreSearch: true });
+        if (cached) return cached;
+        if (req.mode === 'navigate') {
+          const p = new URL(req.url).pathname;
+          if (/\/app(?:\.html)?$/.test(p)) return caches.match('app.html');
+          if (/\/board(?:\.html)?$/.test(p)) return caches.match('board.html');
+          return caches.match('index.html');
+        }
+        return Response.error();
+      })
   );
 });
